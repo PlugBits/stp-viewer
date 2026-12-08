@@ -1383,6 +1383,7 @@ async function loadSTP(buffer,filename){
     est.stl=(fmt==='stl');
     try{const en=document.querySelector('.est-sub[data-i18n]');if(en){en.setAttribute('data-i18n',estNoteKey());en.textContent=t(estNoteKey());}}catch(_){}
     if(!result||!result.meshes||result.meshes.length===0)throw new Error(t('statusNoMesh'));
+    usage.parts=result.meshes.length;
 
     if(modelGroup)scene.remove(modelGroup);
     faceObjects.forEach(fo=>{if(fo.normalArrow)scene.remove(fo.normalArrow);});
@@ -1474,6 +1475,7 @@ async function loadSTP(buffer,filename){
     }
   }catch(e){
     usageMark('open_fail',true);
+    usageFail(buffer&&buffer.byteLength||0,filename,e);
     setStatus('error',e.message);console.error(e);
     $('dropzone').classList.remove('hidden');
   }
@@ -1914,7 +1916,33 @@ try{
 
 /* ── 使われ方の回数(区分と回数だけ。ファイルの中身・名前・寸法は送らない) ── */
 const USAGE_URL='https://stp-api.plugbits.app/c';
-const usage={sent:new Set(),files:0,firstOpen:0,done:false};
+const usage={sent:new Set(),files:0,firstOpen:0,done:false,limitHit:false,parts:0};
+/* 端末の中だけで数える(localStorage)。送るのは丸めた区分だけ。ID・日付そのものは送らない */
+function usageDevice(){
+  try{ return (window.matchMedia&&matchMedia('(pointer:coarse)').matches)||window.innerWidth<768?'sp':'pc'; }catch(_){ return 'pc'; }
+}
+function usageReturnKeys(){
+  const keys=['dev_'+usageDevice()];
+  try{
+    const today=new Date(), ymd=today.getFullYear()*10000+(today.getMonth()+1)*100+today.getDate();
+    const dayNo=d=>Math.floor(Date.UTC(Math.floor(d/10000),Math.floor(d/100)%100-1,d%100)/86400000);
+    let n=0,last=0;
+    try{ n=parseInt(localStorage.getItem('stp_vn'),10)||0; last=parseInt(localStorage.getItem('stp_vlast'),10)||0; }catch(_){}
+    keys.push(n<=0?'vn_1':n<=3?'vn_2_4':'vn_5p');
+    if(n>0&&last){ const g=dayNo(ymd)-dayNo(last); keys.push(g<=0?'gap_0d':g<=7?'gap_7d':'gap_over'); }
+    try{ localStorage.setItem('stp_vn',String(Math.min(n+1,999))); localStorage.setItem('stp_vlast',String(ymd)); }catch(_){}
+  }catch(_){}
+  return keys;
+}
+function usageFail(bytes,filename,e){
+  try{
+    const ext=(String(filename).match(/\.([^.]+)$/)||[,''])[1].toLowerCase();
+    const okExt=['step','stp','igs','iges','stl'].includes(ext);
+    const msg=String(e&&e.message||'');
+    const k=!okExt||msg===t('statusNoMesh')?'fail_format':bytes>52428800?'fail_size':usage.parts>100?'fail_parts':'fail_read';
+    usage.limitHit=true; usageSend([k]);
+  }catch(_){}
+}
 function usageSend(keys){
   try{
     const body=JSON.stringify({e:keys});
@@ -1928,6 +1956,8 @@ function usageMark(k,every){
 function usageOpened(bytes,parts){
   try{
     usage.files++; if(!usage.firstOpen)usage.firstOpen=Date.now();
+    if(usage.limitHit){ usage.limitHit=false; usageMark('fail_then_open'); }
+    if(parts>100||bytes>52428800)usage.limitHit=true;
     const mb=bytes/1048576;
     const size=mb<=1?'size_1m':mb<=10?'size_10m':mb<=50?'size_50m':'size_over';
     const pc=parts<=1?'parts_1':parts<=10?'parts_10':parts<=100?'parts_100':'parts_over';
@@ -1938,6 +1968,7 @@ function usageLeave(){
   try{
     if(usage.done)return; usage.done=true;
     const f=usage.files, keys=[f===0?'files_0':f===1?'files_1':f===2?'files_2':'files_3plus','lang_'+currentLang];
+    if(f===0)keys.push('leave_noopen_'+usageDevice());
     if(usage.firstOpen){
       const s=(Date.now()-usage.firstOpen)/1000;
       keys.push(s<=30?'stay_30s':s<=180?'stay_3m':s<=600?'stay_10m':'stay_over');
@@ -1957,6 +1988,7 @@ try{
   ['copy-sel','btn-copyimg'].forEach(id=>$(id).addEventListener('click',()=>usageMark('f_copy')));
   $('btn-shot').addEventListener('click',()=>usageMark('f_shot'));
   usageMark('visit');
+  usageSend(usageReturnKeys());
 }catch(_){}
 
 applyI18n();
