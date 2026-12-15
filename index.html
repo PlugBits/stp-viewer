@@ -373,7 +373,7 @@ body { height: 100dvh; }
       <div class="guide-row"><span class="guide-key" data-i18n="guideKeyWheel">ホイール</span><span data-i18n="guideZoom">ズームイン/アウト</span></div>
       <div class="guide-row"><span class="guide-key" data-i18n="guideKeyPinch">ピンチ</span><span data-i18n="guidePinchZoom">ズーム（タッチ）</span></div>
       <div class="guide-row"><span class="guide-key" data-i18n="guideKeyFaceBtn">面を選ぶ</span><span data-i18n="guideFaceMode">ボタンで面選択モード</span></div>
-      <div class="guide-row"><span class="guide-key" data-i18n="guideKeyShift">Shift+ドラッグ</span><span data-i18n="guideFaceRotate">面選択中に回転</span></div>
+      <div class="guide-row"><span class="guide-key" data-i18n="guideKeyShift">右ドラッグ</span><span data-i18n="guideFaceRotate">面選択中に回転</span></div>
       <div class="guide-row"><span class="guide-key">ESC</span><span data-i18n="guideFaceExit">面選択モードを終了</span></div>
       <button class="guide-close" id="guide-close" data-i18n="guideStart">始める</button>
     </div>
@@ -508,7 +508,7 @@ const I18N = {
     guideKeyWheel: 'ホイール', guideZoom: 'ズームイン/アウト',
     guideKeyPinch: 'ピンチ', guidePinchZoom: 'ズーム（タッチ）',
     guideKeyFaceBtn: '面を選ぶ', guideFaceMode: 'ボタンで面選択モード',
-    guideKeyShift: 'Shift+ドラッグ', guideFaceRotate: '面選択中に回転',
+    guideKeyShift: '右ドラッグ', guideFaceRotate: '面選択中に回転',
     guideFaceExit: '面選択モードを終了',
     guideStart: '始める',
     infoFile: 'ファイル:', infoFaces: '面数:',
@@ -556,7 +556,7 @@ const I18N = {
     guideKeyWheel: 'Wheel', guideZoom: 'Zoom in/out',
     guideKeyPinch: 'Pinch', guidePinchZoom: 'Zoom (touch)',
     guideKeyFaceBtn: 'Select Face', guideFaceMode: 'button to enter face select mode',
-    guideKeyShift: 'Shift+drag', guideFaceRotate: 'Rotate in face select mode',
+    guideKeyShift: 'Right drag', guideFaceRotate: 'Rotate in face select mode',
     guideFaceExit: 'Exit face select mode',
     guideStart: 'Start',
     infoFile: 'File:', infoFaces: 'Faces:',
@@ -604,7 +604,7 @@ const I18N = {
     guideKeyWheel: '滚轮', guideZoom: '缩放',
     guideKeyPinch: '捏合', guidePinchZoom: '缩放（触控）',
     guideKeyFaceBtn: '选择面', guideFaceMode: '按钮进入面选择模式',
-    guideKeyShift: 'Shift+拖动', guideFaceRotate: '面选择模式中旋转',
+    guideKeyShift: '右键拖动', guideFaceRotate: '面选择模式中旋转',
     guideFaceExit: '退出面选择模式',
     guideStart: '开始',
     infoFile: '文件:', infoFaces: '面数:',
@@ -652,7 +652,7 @@ const I18N = {
     guideKeyWheel: 'วีล', guideZoom: 'ซูมเข้า/ออก',
     guideKeyPinch: 'บีบ', guidePinchZoom: 'ซูม (สัมผัส)',
     guideKeyFaceBtn: 'เลือกหน้า', guideFaceMode: 'ปุ่มเข้าโหมดเลือกหน้า',
-    guideKeyShift: 'Shift+ลาก', guideFaceRotate: 'หมุนในโหมดเลือกหน้า',
+    guideKeyShift: 'ลากขวา', guideFaceRotate: 'หมุนในโหมดเลือกหน้า',
     guideFaceExit: 'ออกจากโหมดเลือกหน้า',
     guideStart: 'เริ่ม',
     infoFile: 'ไฟล์:', infoFaces: 'หน้า:',
@@ -700,7 +700,7 @@ const I18N = {
     guideKeyWheel: 'Roda', guideZoom: 'Perbesar/perkecil',
     guideKeyPinch: 'Cubit', guidePinchZoom: 'Zoom (sentuh)',
     guideKeyFaceBtn: 'Pilih Wajah', guideFaceMode: 'tombol masuk mode pilih wajah',
-    guideKeyShift: 'Shift+seret', guideFaceRotate: 'Putar di mode pilih wajah',
+    guideKeyShift: 'Seret kanan', guideFaceRotate: 'Putar di mode pilih wajah',
     guideFaceExit: 'Keluar mode pilih wajah',
     guideStart: 'Mulai',
     infoFile: 'File:', infoFaces: 'Wajah:',
@@ -790,7 +790,7 @@ orbitControls.mouseButtons = {
   RIGHT: THREE.MOUSE.PAN,
 };
 const normalMouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-const faceModeMouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+const faceModeMouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
 
 /* 自由回転(トラックボール式)。OrbitControls の回転は極角が 0〜180° に
    クランプされ真上・真下を越えられないため、回転のみ自前で処理する。
@@ -1587,8 +1587,11 @@ canvas.addEventListener('mousedown',e=>{
 },true);
 canvas.addEventListener('mouseup',e=>{if(e.button===0)shiftDragging=false;},true);
 
+let faceDownX=0,faceDownY=0;
+canvas.addEventListener('pointerdown',e=>{faceDownX=e.clientX;faceDownY=e.clientY;});
 canvas.addEventListener('click',e=>{
   if(!faceMode||!modelGroup)return;
+  if(Math.hypot(e.clientX-faceDownX,e.clientY-faceDownY)>5)return; // ドラッグ(移動・回転)の後は面を選ばない
   const rect=canvas.getBoundingClientRect();
   const mouse=new THREE.Vector2(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   raycaster.setFromCamera(mouse,camera);
@@ -1607,20 +1610,7 @@ canvas.addEventListener('click',e=>{
   updateSelectionPanel();
 });
 
-let lastTouchDist=0;
-canvas.addEventListener('touchstart',e=>{
-  if(e.touches.length===2){
-    lastTouchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-  }
-},{passive:true});
-canvas.addEventListener('touchmove',e=>{
-  if(e.touches.length===2){
-    const dist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-    const delta=dist-lastTouchDist;
-    camera.position.addScaledVector(camera.position.clone().sub(orbitControls.target).normalize(),-delta*0.01);
-    lastTouchDist=dist;
-  }
-},{passive:true});
+/* 2 本指のズームは OrbitControls(touches.TWO = DOLLY_PAN)だけに任せる。手書きのズームと二重になっていたので外した(12/15) */
 
 $('btn-fit').addEventListener('click',()=>{
   if(!modelGroup)return;
