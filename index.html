@@ -332,6 +332,51 @@ body { height: 100dvh; }
 @media (max-width: 480px) {
   #est-panel { left: 92px; right: auto; bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
 }
+/* ── 1 問だけ聞く部品(案 A=開けた後・案 B=開けなかった時)。色はこの画面の変数だけ ── */
+.kk-card {
+  position: absolute; z-index: 20;
+  width: min(340px, calc(100% - 24px));
+  background: var(--panel-bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 12px 10px; font-size: 13px; line-height: 1.45;
+  box-shadow: 0 6px 24px rgba(0,0,0,.35);
+}
+/* 案 A: 下の真ん中(左下の情報・右下の表示ボタンの間) */
+.kk-a { bottom: 12px; left: 50%; transform: translateX(-50%); }
+/* 案 B: ドロップの案内の下 */
+.kk-b { top: calc(50% + 70px); left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 24px)); }
+@media (max-width: 480px) {
+  .kk-a { top: 8px; bottom: auto; left: 84px; right: 8px; width: auto; transform: none; }
+  .kk-mini { padding: 8px 10px; }
+  .kk-mini .kk-head { margin: 0; }
+  .kk-mini .kk-title { cursor: pointer; }
+  .kk-mini .kk-title::after { content: ' ▸'; color: var(--text3); }
+  .kk-mini .kk-chips, .kk-mini .kk-rest, .kk-mini .kk-privacy { display: none; }
+  .kk-b { top: auto; bottom: 12px; }
+}
+.kk-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.kk-title { flex: 1; font-weight: 600; }
+.kk-x { background: none; border: 0; color: var(--text3); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.kk-x:hover { color: var(--text); }
+.kk-sub { font-size: 11px; color: var(--text2); margin: 6px 0 4px; }
+.kk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.kk-chip {
+  background: var(--bg3); color: var(--text); border: 1px solid var(--border);
+  border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+}
+.kk-chip.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.kk-rest { display: none; flex-direction: column; gap: 6px; margin-top: 8px; }
+.kk-rest.show { display: flex; }
+.kk-in {
+  width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 8px; font-size: 13px;
+}
+.kk-mail { display: none; }
+.kk-mail.show { display: block; }
+.kk-link { align-self: flex-start; background: none; border: 0; color: var(--accent); font-size: 12px; cursor: pointer; padding: 0; text-decoration: underline; }
+.kk-send { align-self: flex-end; background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 6px 16px; font-size: 13px; cursor: pointer; }
+.kk-privacy { margin-top: 8px; font-size: 11px; color: var(--text3); }
+.kk-thanks { padding: 6px 0; text-align: center; }
 </style>
 </head>
 <body class="light">
@@ -531,7 +576,7 @@ const I18N = {
     partVisTip: '表示/非表示', partTransTip: '半透明',
     statusInit: '初期化中...', statusReady: '準備完了', statusInitFail: '初期化失敗',
     statusNotInit: '未初期化', statusParsing: 'ファイルを解析中...', statusLoading: '読み込み中',
-    statusNoMesh: 'メッシュが見つかりません', statusDone: '表示完了', usageNote: '使われ方の回数(開いた数・使った機能)だけを数えています。ファイルの内容や名前は送りません',
+    statusNoMesh: 'メッシュが見つかりません', statusDone: '表示完了', usageNote: '使われ方の回数(開いた数・使った機能)だけを数えています。ファイルの内容や名前は送りません。1 問に答えた時だけ、選んだ答えと書いた文を送ります',
     statusNoCopy: 'コピー非対応', statusImgCopied: '画像をコピーしました', statusCopyFail: 'コピーできません',
     statusCopied: 'コピーしました',
     noPartsInfo: '部品情報はありません。',
@@ -1465,6 +1510,7 @@ async function loadSTP(buffer,filename){
     setStatus('ready',t('statusDone'));
 
     usageOpened(buffer.byteLength,result.meshes.length);
+    kikuOnOpen();
     usageMark(fmt==='stl'?'fmt_stl':fmt==='iges'?'fmt_iges':'fmt_step',true);
     $('i-parts').textContent=partsText(result.meshes.length);
     if(!est.stl)usageMark('f_count');
@@ -1476,6 +1522,7 @@ async function loadSTP(buffer,filename){
   }catch(e){
     usageMark('open_fail',true);
     usageFail(buffer&&buffer.byteLength||0,filename,e);
+    kikuOnFail();
     setStatus('error',e.message);console.error(e);
     $('dropzone').classList.remove('hidden');
   }
@@ -1905,7 +1952,10 @@ try{
 }catch(_){}
 
 /* ── 使われ方の回数(区分と回数だけ。ファイルの中身・名前・寸法は送らない) ── */
-const USAGE_URL='https://stp-api.plugbits.app/c';
+/* 送り先。手元(localhost)で確かめる時だけ ?api=http://localhost:8791 で差し替えられる */
+const API_BASE=(()=>{ try{ const a=new URLSearchParams(location.search).get('api'); if(a&&location.hostname==='localhost'&&/^http:\/\/localhost:\d+$/.test(a))return a; }catch(_){} return 'https://stp-api.plugbits.app'; })();
+const USAGE_URL=API_BASE+'/c';
+const ANSWER_URL=API_BASE+'/a';
 const usage={sent:new Set(),files:0,firstOpen:0,done:false,limitHit:false,parts:0};
 /* 端末の中だけで数える(localStorage)。送るのは丸めた区分だけ。ID・日付そのものは送らない */
 function usageDevice(){
@@ -1980,6 +2030,91 @@ try{
   usageMark('visit');
   usageSend(usageReturnKeys());
 }catch(_){}
+
+/* ── 1 問だけ聞く(12/17)。案 A=3 回目以降の訪問で、開けて 20 秒後に「どんな仕事で」/ 案 B=開けなかった時に「どの CAD の何形式」 ──
+ * 日本語の画面でだけ出す。答えた・閉じたは A と B で別々に端末に覚え、2 度と出さない(stp_kiku_a / stp_kiku_b)。
+ * 送る物: 選んだ答えは区分名(ask_*)だけを /c に。ひとこと・メールは書いた時だけ /a に {v, pick, note, mail}。
+ * 図面のファイルの中身・名前・寸法は送らない(この部品はファイルに触らない)。 */
+/* 開けてから出すまで 20 秒。手元(localhost)で確かめる時だけ ?kikudelay=<ミリ秒> で縮められる */
+const KIKU_A_DELAY_MS=(()=>{ try{ const d=new URLSearchParams(location.search).get('kikudelay'); if(d&&location.hostname==='localhost'&&/^\d{1,6}$/.test(d))return +d; }catch(_){} return 20000; })();
+const KIKU_TEXT={
+  privacy:'図面のファイルの中身・名前は送りません',
+  aTitle:'1 問だけ: どんな仕事で使っていますか', aMail:'直した時に知らせてほしい人だけ',
+  bTitle:'開けませんでした。よければ教えてください: どの CAD の何形式でしたか', bMail:'読めるようにした時に知らせてほしい人だけ',
+  note:'ひとこと(任意)', mail:'メール(任意)', send:'送る', thanks:'ありがとうございました', close:'閉じる(もう出ません)', cad:'CAD', fmt:'形式',
+};
+const KIKU_JOBS=[['job_design','設計(機械・治具・金型)'],['job_mfg','生産技術・製造'],['job_buy','購買・見積'],['job_qa','品質・検査'],['job_other','その他']];
+const KIKU_CADS=[['cad_sw','SOLIDWORKS'],['cad_inv','Inventor'],['cad_fusion','Fusion'],['cad_icad','iCAD'],['cad_hi','CATIA・NX・Creo'],['cad_other','その他']];
+const KIKU_FMTS=[['fmt_native','CAD の元の形式'],['fmt_step','STEP'],['fmt_iges','IGES'],['fmt_xt','Parasolid'],['fmt_unknown','わからない']];
+const kiku={aTimer:0,shown:{a:false,b:false}};
+function kikuDone(v){ try{ return localStorage.getItem('stp_kiku_'+v)==='1'; }catch(_){ return true; } }
+function kikuSetDone(v){ try{ localStorage.setItem('stp_kiku_'+v,'1'); }catch(_){} }
+function kikuVisitNo(){ try{ return parseInt(localStorage.getItem('stp_vn'),10)||0; }catch(_){ return 0; } }
+function kikuEl(tag,cls,text){ const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e; }
+function kikuSendAnswer(body){
+  try{
+    const s=JSON.stringify(body);
+    if(navigator.sendBeacon&&navigator.sendBeacon(ANSWER_URL,new Blob([s],{type:'text/plain'})))return;
+    fetch(ANSWER_URL,{method:'POST',body:s,keepalive:true,mode:'cors',credentials:'omit',headers:{'Content-Type':'text/plain'}}).catch(()=>{});
+  }catch(_){}
+}
+function kikuForm(v,title,rows,mailLabel,card){
+  const T=KIKU_TEXT, box=kikuEl('div','kk-form'), head=kikuEl('div','kk-head'), ttl=kikuEl('div','kk-title',title);
+  head.appendChild(ttl);
+  const x=kikuEl('button','kk-x','×'); x.type='button'; x.title=T.close; x.setAttribute('aria-label',T.close);
+  x.addEventListener('click',()=>{ kikuSetDone(v); usageSend(['ask_close_'+v]); card.remove(); });
+  head.appendChild(x); box.appendChild(head);
+  const ans={}, rest=kikuEl('div','kk-rest');
+  rows.forEach(r=>{
+    if(r.label)box.appendChild(kikuEl('div','kk-sub',r.label));
+    const wrap=kikuEl('div','kk-chips');
+    r.list.forEach(([k,label])=>{
+      const b=kikuEl('button','kk-chip',label); b.type='button';
+      b.addEventListener('click',()=>{ wrap.querySelectorAll('.kk-chip').forEach(y=>y.classList.toggle('on',y===b)); ans[r.key]=k; rest.classList.add('show'); });
+      wrap.appendChild(b);
+    });
+    box.appendChild(wrap);
+  });
+  const note=kikuEl('input','kk-in'); note.type='text'; note.maxLength=80; note.placeholder=T.note;
+  const mailLink=kikuEl('button','kk-link',mailLabel+': '+T.mail); mailLink.type='button';
+  const mail=kikuEl('input','kk-in kk-mail'); mail.type='email'; mail.maxLength=120; mail.placeholder='name@example.com'; mail.autocomplete='email';
+  mailLink.addEventListener('click',()=>{ mail.classList.add('show'); mailLink.remove(); mail.focus(); });
+  const send=kikuEl('button','kk-send',T.send); send.type='button';
+  send.addEventListener('click',()=>{
+    const picks=rows.map(r=>ans[r.key]).filter(Boolean);
+    usageSend(['ask_sent_'+v,...picks.map(p=>'ask_'+p)]);
+    const n=note.value.trim(), m=mail.value.trim();
+    if(n||m)kikuSendAnswer({v,pick:picks.join(',')||null,note:n||null,mail:m||null});
+    kikuSetDone(v);
+    box.replaceChildren(kikuEl('div','kk-thanks',T.thanks));
+    setTimeout(()=>card.remove(),1600);
+  });
+  rest.append(note,mailLink,mail,send);
+  box.appendChild(rest);
+  box.appendChild(kikuEl('div','kk-privacy',T.privacy));
+  return {box,ttl};
+}
+function kikuShow(v){
+  if(currentLang!=='ja'||kiku.shown[v]||kikuDone(v)||document.querySelector('.kk-card'))return;
+  kiku.shown[v]=true;
+  const T=KIKU_TEXT, card=kikuEl('div','kk-card kk-'+v);
+  const f=v==='a'
+    ?kikuForm('a',T.aTitle,[{key:'job',list:KIKU_JOBS}],T.aMail,card)
+    :kikuForm('b',T.bTitle,[{key:'cad',label:T.cad,list:KIKU_CADS},{key:'fmt',label:T.fmt,list:KIKU_FMTS}],T.bMail,card);
+  card.appendChild(f.box);
+  // スマホの案 A は画面が埋まっているので、上に 1 行だけ出し、押した時に開く
+  if(v==='a'&&window.innerWidth<=480){ card.classList.add('kk-mini'); f.ttl.addEventListener('click',()=>card.classList.remove('kk-mini')); }
+  $('main').appendChild(card);
+  usageSend(['ask_shown_'+v]);
+}
+function kikuOnOpen(){
+  try{
+    const b=document.querySelector('.kk-b'); if(b)b.remove(); // 開けなかった後で別のファイルが開けたら B は下げる(覚えはしない)
+    if(kiku.aTimer||kikuVisitNo()<3)return;
+    kiku.aTimer=setTimeout(()=>kikuShow('a'),KIKU_A_DELAY_MS);
+  }catch(_){}
+}
+function kikuOnFail(){ try{ kikuShow('b'); }catch(_){} }
 
 applyI18n();
 initOcct();
